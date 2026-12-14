@@ -1,7 +1,18 @@
 // src/pages/Home.jsx
 import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { supabase } from "../lib/supabaseClient";
+import { supabase, isPortfolio, readVisitCounts } from "../lib/supabaseClient";
+
+const activityStorage = {
+  getItem(key) {
+    if (!isPortfolio) return localStorage.getItem(key);
+    try { return sessionStorage.getItem("snr.preview." + key); } catch { return null; }
+  },
+  setItem(key, value) {
+    if (!isPortfolio) return localStorage.setItem(key, value);
+    try { sessionStorage.setItem("snr.preview." + key, value); } catch { /* optional */ }
+  },
+};
 
 const Home = () => {
   const navigate = useNavigate();
@@ -27,12 +38,16 @@ const Home = () => {
 
   const markCommunitySeen = () => {
     if (latestCommunityAt) {
-      localStorage.setItem("community_last_seen_at", latestCommunityAt);
+      activityStorage.setItem("community_last_seen_at", latestCommunityAt);
     }
     setHasNewCommunity(false);
   };
 
   const handleLogout = async () => {
+    if (isPortfolio) {
+      navigate("/me");
+      return;
+    }
     if (logoutLoading) return;
     try {
       setLogoutLoading(true);
@@ -69,14 +84,25 @@ const Home = () => {
   useEffect(() => {
     const run = async () => {
       const todayKey = new Date().toISOString().slice(0, 10);
+      if (isPortfolio) {
+        try {
+          const [today, total] = await readVisitCounts(todayKey);
+          setTodayVisitors(today);
+          setTotalVisitors(total);
+        } catch {
+          setTodayVisitors("—");
+          setTotalVisitors("—");
+        }
+        return;
+      }
       const storageKey = `visit_logged_${todayKey}`;
       try {
-        if (!localStorage.getItem(storageKey)) {
+        if (!activityStorage.getItem(storageKey)) {
           const { data } = await supabase.rpc("log_visit");
           const row = Array.isArray(data) ? data[0] : data;
           setTodayVisitors(Number(row?.today_count ?? 0));
           setTotalVisitors(Number(row?.total_count ?? 0));
-          localStorage.setItem(storageKey, "1");
+          activityStorage.setItem(storageKey, "1");
           return;
         }
         const { data: d1 } = await supabase.from("visit_daily").select("count").eq("day", todayKey).maybeSingle();
@@ -114,7 +140,7 @@ const Home = () => {
 
         const latest = data?.[0]?.created_at ?? null;
         setLatestCommunityAt(latest);
-        const lastSeen = localStorage.getItem("community_last_seen_at");
+        const lastSeen = activityStorage.getItem("community_last_seen_at");
         setHasNewCommunity(!lastSeen || (latest && new Date(latest) > new Date(lastSeen)));
       } finally {
         setCommunityLoading(false);
@@ -204,7 +230,7 @@ useEffect(() => {
             </h1>
 
             <p className="mt-2 rounded-full bg-white/85 px-3 py-1 text-[11px] lg:text-[13px] font-semibold text-rose-600 shadow-sm">
-              본 콘텐츠는 천우회,백우회,매드데이,조림 길드 전용이며, 무단 사용 및 복제를 금합니다.
+              {isPortfolio ? "체험 계정 · 변경 내용은 이 탭에만 저장됩니다." : "본 콘텐츠는 천우회,백우회,매드데이,조림 길드 전용이며, 무단 사용 및 복제를 금합니다."}
             </p>
             <p className="mt-2 text-xs lg:text-sm font-semibold text-slate-700/70 italic">made by 건근본</p>
           </div>
@@ -235,13 +261,13 @@ useEffect(() => {
                 disabled={logoutLoading}
                 className="shrink-0 rounded-xl px-3 py-2 text-sm font-extrabold bg-slate-900 text-white"
               >
-                {logoutLoading ? "로그아웃중..." : "로그아웃"}
+                {isPortfolio ? "체험 계정" : logoutLoading ? "로그아웃중..." : "로그아웃"}
               </button>
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <StatCard icon="👀" label="오늘 방문자" value={todayVisitors === null ? "불러오는중..." : `${todayVisitors}명`} />
-              <StatCard icon="📈" label="누적 방문자" value={totalVisitors === null ? "불러오는중..." : `${totalVisitors}명`} />
+              <StatCard icon="👀" label="오늘 방문자" value={todayVisitors === null ? "불러오는중..." : todayVisitors === "—" ? "—" : `${todayVisitors}명`} />
+              <StatCard icon="📈" label="누적 방문자" value={totalVisitors === null ? "불러오는중..." : totalVisitors === "—" ? "—" : `${totalVisitors}명`} />
             </div>
 {/* 📊 길드 공략 통계 */}
 <Link
@@ -362,14 +388,14 @@ useEffect(() => {
                   disabled={logoutLoading}
                   className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-extrabold bg-slate-900 text-white hover:bg-slate-800"
                 >
-                  {logoutLoading ? "로그아웃중..." : "로그아웃"}
+                  {isPortfolio ? "체험 계정" : logoutLoading ? "로그아웃중..." : "로그아웃"}
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <StatCard icon="👀" label="오늘 방문자" value={todayVisitors === null ? "불러오는중..." : `${todayVisitors}명`} />
-              <StatCard icon="📈" label="누적 방문자" value={totalVisitors === null ? "불러오는중..." : `${totalVisitors}명`} />
+              <StatCard icon="👀" label="오늘 방문자" value={todayVisitors === null ? "불러오는중..." : todayVisitors === "—" ? "—" : `${todayVisitors}명`} />
+              <StatCard icon="📈" label="누적 방문자" value={totalVisitors === null ? "불러오는중..." : totalVisitors === "—" ? "—" : `${totalVisitors}명`} />
             </div>
 <Link
   to="/stats/guild-guides"
