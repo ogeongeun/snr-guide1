@@ -1,6 +1,6 @@
 // src/App.jsx
 import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter, HashRouter, Routes, Route } from "react-router-dom";
 import GuildOffenseCounterCreatePage from "./pages/GuildOffenseCounterCreatePage";
 import DefenseEditPage from "./pages/DefenseEditPage";
 import GuildMembersPage from "./pages/GuildMembersPage";
@@ -63,13 +63,17 @@ import ExpeditionTeamCreatePage from "./pages/ExpeditionTeamCreatePage";
 // ✅ 방어팀 "새로 추가" 저장 로직 페이지
 import GuildDefenseCreatePage from "./pages/GuildCounterDefenseCreatePage";
 
+import { isPortfolio } from "./lib/supabaseClient";
+
+const Router = isPortfolio ? HashRouter : BrowserRouter;
+
 const App = () => {
   return (
     <Router>
       <GlobalBackButton />
       <Routes>
         {/* 공개 */}
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={isPortfolio ? <Home /> : <LoginPage />} />
         <Route path="/profile-setup" element={<ProfileSetupPage />} />
 
         {/* 관리자 */}
